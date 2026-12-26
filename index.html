@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Streamer Tracker</title>
+<style>
+body{background:#000;color:#eee;font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:640px;margin:auto;padding:16px}
+h1{font-size:24px;margin:8px 0}h2{font-size:18px;color:#c0c4cc;margin-top:28px}
+.card{background:#111;border:1px solid #333;border-radius:16px;padding:16px;margin:10px 0}
+.big{font-size:44px;font-weight:700}.dim{color:#888;font-size:13px}
+input{background:#000;color:#eee;border:1px solid #444;border-radius:8px;padding:8px;width:80px;font-size:16px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid #222}
+</style>
+</head>
+<body>
+<h1>Streamer Tracker</h1>
+<div class="dim" id="updated">Loading…</div>
+<div id="errors" class="card" hidden></div>
+<div class="card"><div class="dim">Your real streamer average</div><div class="big" id="avg">–</div><div class="dim" id="count"></div></div>
+
+<h2>Trade check</h2>
+<div class="card">
+<p>I give up <input id="a" type="number" inputmode="decimal" placeholder="40"> and <input id="b" type="number" inputmode="decimal" placeholder="40"></p>
+<p>I get <input id="star" type="number" inputmode="decimal" placeholder="55"></p>
+<p id="verdict" class="dim">Enter fantasy points per game.</p>
+</div>
+
+<h2>Your picks</h2>
+<div id="picks"></div>
+
+<h2>Hot free agents (last 7 days)</h2>
+<div class="card"><table id="fa"><tr><th>Player</th><th>Last 7</th><th>Season</th></tr></table></div>
+
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+let average = null;
+function check() {
+  const v = ['a', 'b', 'star'].map(id => $(id).value);
+  if (v.some(x => x === '')) return;
+  const [a, b, star] = v.map(Number);
+  const need = +(a + b - star).toFixed(1);
+  let text = 'Your streamers need to average more than ' + need + '.';
+  if (average !== null) {
+    const margin = +(average - need).toFixed(1);
+    text += ' Yours average ' + average + ', so this ' +
+      (margin > 0 ? 'comes out ahead by ' + margin : margin < 0 ? 'falls short by ' + -margin : 'breaks even') + ' per game.';
+  }
+  $('verdict').textContent = text;
+}
+['a', 'b', 'star'].forEach(id => $(id).addEventListener('input', check));
+
+fetch('data.json', {cache: 'no-store'}).then(r => r.json()).then(d => {
+  average = d.streamerAverage;
+  $('updated').textContent = 'Updated ' + d.updated;
+  $('avg').textContent = average ?? '–';
+  $('count').textContent = d.gamesCounted + ' games counted';
+  if (d.errors.length) {
+    $('errors').hidden = false;
+    d.errors.forEach(m => $('errors').append(el('div', m)));
+  }
+  if (!d.picks.length) $('picks').append(el('div', 'No picks yet. Add some to picks.json.', 'card'));
+  d.picks.forEach(p => {
+    const card = el('div', undefined, 'card');
+    card.append(el('strong', p.name + (p.average === null ? '' : ' · ' + p.average)));
+    card.append(el('div', p.start + ' to ' + (p.end || 'now'), 'dim'));
+    card.append(el('div', p.games.map(g => g.date.slice(5) + ': ' + g.points).join(', ') || 'No games played yet'));
+    $('picks').append(card);
+  });
+  d.freeAgents.forEach(p => {
+    const row = el('tr');
+    const injury = ['', 'ACTIVE', 'NORMAL'].includes(String(p.injury)) || Array.isArray(p.injury) ? '' : ' (' + p.injury + ')';
+    row.append(el('td', p.name + ' ' + p.team + injury), el('td', p.last7), el('td', p.season));
+    $('fa').append(row);
+  });
+  check();
+}).catch(() => { $('updated').textContent = 'No data yet. Check the Actions tab on GitHub.'; });
+</script>
+</body>
+</html>
